@@ -31,7 +31,7 @@ def dynamic_args(row, parent, entry):
     result = []
     for index, arg in enumerate(entry.get("ValuesToGet", [])):
         fmt = arg["FormattingData"]
-        if getter == "GetEffectMagnitude":
+        if getter in ("GetEffectMagnitude", "GetEffectSize"):
             n = row["TemplateData"]["FixedEffectValue"]
         elif getter == "GetAllEffectModifiers":
             modifier = row["GameplayEffect"]["Modifiers"][index]["ModifierMagnitude"]
@@ -73,8 +73,7 @@ def main(args):
     valid = {row["template"] for row in extras["uniqueOwn"].values()}
     chinese = {key: text for key, text in (data.read_json(chinese_path) if chinese_path.is_file() else {}).items()
                if key in valid}
-    rows = {r["TypeTag"]["TagName"]: r for r in data.read_json(
-        args.content / "Spicewood/Core/DataTables/UFS/DT_EnchantmentDefinition.json")}
+    rows = data.read_table(data.table_dirs(args.content), "EnchantmentDefinition")
     langs = [data.localization(args.content / f"Localization/All/{lang}/All.locres") for lang in ("en", "zh-Hans")]
     templates = {r["template"]: r["effect"] for r in extras["uniqueOwn"].values()
                  if r["template"].startswith("SW.Enchantment.")}

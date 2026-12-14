@@ -39,6 +39,8 @@ MOUNTS = {
     "OreUI": "../../../Dungeons/Plugins/OreUI/Content",
     "SpicewoodUI": "../../../Dungeons/Plugins/SpicewoodUI/Content",
 }
+# GameFeature plugins mount their own content root, e.g. /R3/Spicewood/... for DLC 3.
+PLUGIN_MOUNT = re.compile(r"R\d+")
 SLOT_DIRECTORY = "/SpicewoodUI/Spicewood/UI/Widget/Inventory/PlayerInventory/EmptyCategoryIcons"
 SLOT_NAMES = ("Artifact", "Boots", "Breast", "Helmet", "Legs", "Melee", "Ranged", "Talisman")
 PIXEL_FORMAT = re.compile(rb"PF_[A-Za-z0-9_]+\x00\Z")
@@ -80,14 +82,17 @@ def package_path(ref):
     if not dot or not re.fullmatch(r"(?:/[A-Za-z0-9_-]+){2,}", package):
         raise ValueError(f"Invalid Unreal texture reference {ref!r}")
     path = PurePosixPath(package)
-    if asset != path.name or path.parts[1] not in MOUNTS:
+    mount = path.parts[1]
+    if asset != path.name or not (mount in MOUNTS or PLUGIN_MOUNT.fullmatch(mount)):
         raise ValueError(f"Unsupported Unreal mount or object name in {ref!r}")
-    member = MOUNTS[path.parts[1]] + "/" + "/".join(path.parts[2:]) + ".uasset"
+    root = MOUNTS.get(mount, f"../../../Dungeons/Plugins/GameFeatures/{mount}/Content")
+    member = root + "/" + "/".join(path.parts[2:]) + ".uasset"
     return path, member
 
 
 def icon_manifest(tables, catalog, version):
-    files = sorted(tables.glob("*.json"))
+    directories = [tables] if isinstance(tables, Path) else list(tables)
+    files = sorted(path for directory in directories for path in directory.glob("*.json"))
     missing = SOURCE_TABLES - {p.stem for p in files}
     if missing:
         raise ValueError("Missing required UFS tables: " + ", ".join(sorted(missing)))
@@ -231,6 +236,9 @@ def top_mip(data):
     if fmt == "PF_DXT5":
         expected = ((width + 3) // 4) * ((height + 3) // 4) * 16
         codec, layout = "bcn", (3, "DXT5")
+    elif fmt == "PF_BC7":
+        expected = ((width + 3) // 4) * ((height + 3) // 4) * 16
+        codec, layout = "bcn", (7, "BC7")
     elif fmt == "PF_B8G8R8A8":
         expected = width * height * 4
         codec, layout = "raw", "BGRA"

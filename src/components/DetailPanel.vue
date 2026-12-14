@@ -34,6 +34,7 @@ const emit = defineEmits([
   'applyEnchant',
   'hoverTargets',
   'copy',
+  'changeId',
   'delete',
   'pickOwn',
   'setRarity',
@@ -157,6 +158,13 @@ const canBeUnique = computed(() => rarityTargets.value.some((g) => g.canBeUnique
               @click="emit('setRarity', r)"
             >
               {{ rarityLabel(r) }}
+            </button>
+            <button
+              class="apply-btn"
+              :title="t('detail.changeIdTip')"
+              @click="emit('changeId')"
+            >
+              {{ t('detail.changeId') }}
             </button>
             <button
               class="iconbtn"

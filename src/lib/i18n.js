@@ -85,6 +85,16 @@ const zh = {
   'detail.rarUnique': '独特',
   'detail.noUnique': '该装备没有独特稀有度',
   'detail.addOwn': '追加独特词条',
+  'detail.changeId': '更换 ID',
+  'detail.changeIdTip': '把当前装备的 ID 换成另一件同类装备',
+
+  'idpicker.title': '更换装备 ID',
+  'idpicker.search': '搜索装备名 / ID...',
+  'idpicker.empty': '没有匹配的同类装备',
+  'idpicker.unique': '独特',
+  'idpicker.normal': '普通',
+  'idpicker.kindFilter': '按稀有度筛选',
+  'idpicker.current': '当前',
 
   'picker.title': '可选词条',
   'picker.rollsTab': '词条',
@@ -217,6 +227,16 @@ const en = {
   'detail.rarUnique': 'Unique',
   'detail.noUnique': 'This gear has no Unique rarity',
   'detail.addOwn': 'Add unique effect',
+  'detail.changeId': 'Change ID',
+  'detail.changeIdTip': 'Replace this item ID with another item of the same slot',
+
+  'idpicker.title': 'Change item ID',
+  'idpicker.search': 'Search name / ID...',
+  'idpicker.empty': 'No matching items of this slot',
+  'idpicker.unique': 'Unique',
+  'idpicker.normal': 'Normal',
+  'idpicker.kindFilter': 'Filter by rarity',
+  'idpicker.current': 'Current',
 
   'picker.title': 'Available rolls',
   'picker.rollsTab': 'Rolls',

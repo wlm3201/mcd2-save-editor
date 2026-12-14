@@ -3,10 +3,21 @@
 Usage: python tools/sync-native-rules.py <Dungeons/Content> [--write]
 """
 import argparse
+import importlib.util
 from itertools import accumulate
 import json
 from pathlib import Path
 import re
+
+
+def sibling(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+source = sibling("sync-game-data")
 
 
 def read(path):
@@ -18,13 +29,13 @@ def tags(group):
 
 
 def native_rules(content):
-    tables = content / "Spicewood/Core/DataTables/UFS"
+    dirs = source.table_dirs(content)
 
     def rows(name):
-        return read(tables / f"DT_{name}.json")
+        return list(source.read_table(dirs, name).values())
 
     def indexed(*names):
-        return {r["TypeTag"]["TagName"]: r for name in names for r in rows(name)}
+        return {tag: row for name in names for tag, row in source.read_table(dirs, name).items()}
 
     def fixed(template, templates):
         spec = templates[template]["TemplateData"]

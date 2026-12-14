@@ -65,7 +65,7 @@ def inherited(tag, definitions):
 
 class Tables:
     def __init__(self, content, public=source.PUBLIC, defer_icons=False):
-        self.root = content / "Spicewood/Core/DataTables/UFS"
+        self.dirs = source.table_dirs(content)
         self.langs = [source.localization(content / f"Localization/All/{lang}/All.locres")
                       for lang in ("en", "zh-Hans")]
         self.defer_icons = defer_icons
@@ -91,14 +91,7 @@ class Tables:
                     self.art[ref] = name
 
     def rows(self, name):
-        rows = source.read_json(self.root / f"DT_{name}.json")
-        result = {}
-        for row in rows:
-            tag = row["TypeTag"]["TagName"]
-            if tag in result:
-                raise ValueError(f"Duplicate TypeTag in {name}: {tag}")
-            result[tag] = row
-        return result
+        return source.read_table(self.dirs, name)
 
     def text(self, row, key, parent=None):
         field = f'(TagName="SW.TextEntry.{key}")'
@@ -130,29 +123,30 @@ class Tables:
 
     def native_labels(self):
         labels = {"pools": {}, "categories": {}}
-        for path in sorted(self.root.glob("*.json")):
-            rows = source.read_json(path)
-            if not isinstance(rows, list):
-                continue
-            for row in rows:
-                if not isinstance(row, dict):
+        for directory in self.dirs:
+            for path in sorted(directory.glob("*.json")):
+                rows = source.read_json(path)
+                if not isinstance(rows, list):
                     continue
-                tag = row.get("TypeTag", {}).get("TagName", "")
-                if tag.startswith(GROUP_PREFIX):
-                    family, key = "pools", tag.removeprefix(GROUP_PREFIX)
-                elif tag.startswith("SW.Archetype."):
-                    family, key = "pools", "Archetype." + tag.removeprefix("SW.Archetype.")
-                elif tag.startswith("SW.EffectCategory."):
-                    family, key = "categories", tag.removeprefix("SW.EffectCategory.").lower()
-                else:
-                    continue
-                en, zh = self.text(row, "Name")
-                if not en or not zh or zh.startswith("TextRelease"):
-                    continue
-                value = {"en": en, "zh": zh}
-                if key in labels[family] and labels[family][key] != value:
-                    raise ValueError(f"Conflicting native label for {tag}")
-                labels[family][key] = value
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    tag = row.get("TypeTag", {}).get("TagName", "")
+                    if tag.startswith(GROUP_PREFIX):
+                        family, key = "pools", tag.removeprefix(GROUP_PREFIX)
+                    elif tag.startswith("SW.Archetype."):
+                        family, key = "pools", "Archetype." + tag.removeprefix("SW.Archetype.")
+                    elif tag.startswith("SW.EffectCategory."):
+                        family, key = "categories", tag.removeprefix("SW.EffectCategory.").lower()
+                    else:
+                        continue
+                    en, zh = self.text(row, "Name")
+                    if not en or not zh or zh.startswith("TextRelease"):
+                        continue
+                    value = {"en": en, "zh": zh}
+                    if key in labels[family] and labels[family][key] != value:
+                        raise ValueError(f"Conflicting native label for {tag}")
+                    labels[family][key] = value
         return labels
 
 
@@ -162,6 +156,18 @@ def members(group):
             raise ValueError(f"Unsupported effect group operation: {t}")
         if t["Weight"] > 0:
             yield t["TypeTag"]["TagName"]
+
+
+def drop_groups(row):
+    """Effect template groups a drop-table row offers.
+
+    Older builds name them PrimaryETG/SecondaryETG; current builds index them
+    under DropTableData.IndexedEffectTemplateGroups, which may be absent or empty.
+    """
+    if "PrimaryETG" in row or "SecondaryETG" in row:
+        return [row[field] for field in ("PrimaryETG", "SecondaryETG") if field in row]
+    indexed = row.get("DropTableData", {}).get("IndexedEffectTemplateGroups", {})
+    return [indexed[key] for key in sorted(indexed, key=int)]
 
 
 def unique(values, key):
@@ -194,8 +200,8 @@ def items_for(db, templates, zh):
             traits = inherited(tag, all_rows)
             pools = set()
             for k in traits & groups.keys():
-                for field in ("PrimaryETG", "SecondaryETG"):
-                    pools.update(v.removeprefix(GROUP_PREFIX) for v in members(groups[k][field]))
+                for group in drop_groups(groups[k]):
+                    pools.update(v.removeprefix(GROUP_PREFIX) for v in members(group))
             # Catalog keys use an uppercase namespace; saves retain e.g. sw.Item.Talisman.Llama.
             key = "SW." + tag.split(".", 1)[1]
             zh["itemsById"][key] = cn

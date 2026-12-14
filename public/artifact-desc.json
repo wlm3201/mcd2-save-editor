@@ -1,7 +1,15 @@
 {
+  "SW.Item.Artifact.ArmorStand": {
+    "zh": "能吸引敌人的注意力，便于你逃跑或发动伏击。假人有自己的生命值，但却完全没有你的魅力。",
+    "en": "Draws the attention of enemies as you escape or ambush. The dummy has its own pool of health, but none of your charisma."
+  },
   "SW.Item.Artifact.BlizzardStaff": {
     "zh": "向敌人释放一股由灵魂之力驱动的暴风雪，创造一片温暖惬意的冬日奇境。",
     "en": "Blasts a soul-powered blizzard at your enemies and creates a cozy winter wonderland."
+  },
+  "SW.Item.Artifact.BucketOfMite": {
+    "zh": "你的轰鸣虫幼体同伴会攻击任何试图伤害你的人。致命又可爱！",
+    "en": "Your humbler larva friend will attack anyone who tries to harm you. Deadly AND adorable!"
   },
   "SW.Item.Artifact.CarapaceOcarina": {
     "zh": "这个中空尸壳奏出的乐声可抵御远程攻击。",
@@ -142,6 +150,10 @@
   "SW.Item.Artifact.TotemOfShielding": {
     "zh": "这个纯金图腾会展开一道防护屏障，为身处其中的所有同伴阻挡弹射物。",
     "en": "This solid gold totem radiates a protective barrier, shielding all inside it from projectiles."
+  },
+  "SW.Item.Artifact.ToxicCane": {
+    "zh": "握住这根剧毒手杖可充入灵魂，松开后会向敌人释放轰鸣虫毒气。",
+    "en": "Hold this Toxic Cane to charge it up with souls, then release the venomous humbler gas on your enemies."
   },
   "SW.Item.Artifact.WarBanner": {
     "zh": "高举战旗，为你和附近所有盟友赋予力量。",

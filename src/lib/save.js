@@ -468,6 +468,17 @@ export function duplicateItem(state, index) {
   return entries.length - 1
 }
 
+// Replace the item's ID (TypeTag) with another item of the same slot. Rolled effects,
+// enchantment, rarity, power and built-in effects stay exactly as the user left them.
+export function setItemId(gear, tag) {
+  if (gear.stock) throw new Error(gear.name + ': merchant stock')
+  const current = String(gear.data?.TypeTag || gear.tag || '')
+  if (typeof tag !== 'string' || !tag || tag === current) return false
+  gear.data.TypeTag = tag
+  markUnseen(gear.data)
+  return true
+}
+
 export function removeItem(state, index) {
   const entries = state.body?.Inventory?.Entries
   if (!Array.isArray(entries) || !entries[index]) throw new Error('item not found')

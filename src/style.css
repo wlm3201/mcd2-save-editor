@@ -883,6 +883,59 @@ small,
 .unique-from img {
   width: 41px;
 }
+.id-list {
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+.unique-controls .filter-group {
+  flex: 0 0 auto;
+}
+.id-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border-color: transparent;
+}
+.id-card.current {
+  border-color: var(--acc);
+}
+.id-ico {
+  width: 41px;
+  height: 41px;
+  flex: 0 0 41px;
+  object-fit: contain;
+}
+.id-text {
+  flex: 1;
+  min-width: 0;
+}
+.id-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.id-name .tag {
+  margin-left: 0;
+}
+.id-tag {
+  font-size: 11px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.id-unique {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.id-current {
+  color: var(--acc);
+  border-color: var(--acc);
+}
 .itemtip {
   position: fixed;
   z-index: 10;

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import ItemList from './components/ItemList.vue'
 import ItemTooltip from './components/ItemTooltip.vue'
 import UniquePicker from './components/UniquePicker.vue'
+import ItemIdPicker from './components/ItemIdPicker.vue'
 import starterText from './assets/Characterdedef7e0-da96-11f1-804d-e0a635d5cc1d.sav?raw'
 import DetailPanel from './components/DetailPanel.vue'
 import EffectPicker from './components/EffectPicker.vue'
@@ -52,6 +53,7 @@ import {
   removeItem,
   removeOwnEffect,
   replaceOwnEffectAt,
+  setItemId,
   updateEnchantment,
 } from './lib/save.js'
 import { t, locale, setLocale, setDataLabels, classLabel, categoryLabel } from './lib/i18n.js'
@@ -82,6 +84,7 @@ const conflict = ref(false)
 const notice = ref('')
 const unlocked = ref(false)
 const uniqueTarget = ref(null)
+const idTarget = ref(null)
 const catalog = shallowRef(null)
 const brandItem = computed(() => brandItemFor(catalog.value))
 const gearTip = ref(null)
@@ -222,6 +225,7 @@ function loadHero(text, name, from, version = '') {
   revision = version
   error.value = notice.value = ''
   uniqueTarget.value = null
+  idTarget.value = null
   Object.assign(filters, { q: '', cls: 'All' })
   hoverTargets.value = new Set()
   refreshItems()
@@ -294,6 +298,7 @@ function mutate(action, { resetSelection = false } = {}) {
 function undo() {
   session.undo()
   uniqueTarget.value = null
+  idTarget.value = null
   selectedIdx.value = new Set()
   refreshItems()
   error.value = ''
@@ -301,6 +306,7 @@ function undo() {
 }
 function setActive(index, multi = false) {
   uniqueTarget.value = null
+  idTarget.value = null
   const next = multi ? new Set(selectedIdx.value) : new Set()
   if (multi && next.has(index)) next.delete(index)
   else next.add(index)
@@ -308,6 +314,7 @@ function setActive(index, multi = false) {
 }
 function setSelection(indices, additive = false) {
   uniqueTarget.value = null
+  idTarget.value = null
   const next = additive ? new Set(selectedIdx.value) : new Set()
   for (const index of indices) next.add(index)
   selectedIdx.value = next
@@ -950,14 +957,48 @@ function applyUnique(option) {
     return changed ? { notes: [] } : null
   })
 }
+// Same-slot items from the game catalog: the only IDs the current gear may be swapped to.
+const idTargetGear = computed(() => items.value.find((it) => it.index === idTarget.value?.gearIndex))
+const idOptions = computed(() => {
+  const g = idTargetGear.value
+  if (!g || !catalog.value) return []
+  const zhOn = locale.value === 'zh'
+  const kind = String(g.kind || '').toLowerCase()
+  const label = (rec) => (zhOn && rec.zhName) || rec.name || rec.tag
+  return [...catalog.value.items.values()]
+    .filter((rec) => rec.kind === kind && (kind !== 'armor' || !g.piece || rec.slot === g.piece))
+    .map((rec) => ({
+      id: rec.tag,
+      name: rec.name || rec.tag,
+      zhName: rec.zhName || '',
+      icon: rec.icon || '',
+      unique: rec.unique,
+      classes: rec.classes || [],
+      current: rec.tag.toLowerCase() === String(g.tag).toLowerCase(),
+    }))
+    .sort((a, b) => label(a).localeCompare(label(b), zhOn ? 'zh' : 'en'))
+})
+function openIdPicker() {
+  if (!active.value) return
+  uniqueTarget.value = null
+  idTarget.value = { gearIndex: active.value.index }
+}
+function applyItemId(option) {
+  const g = items.value.find((it) => it.index === idTarget.value?.gearIndex)
+  idTarget.value = null
+  if (!g || !option?.id) return // inventory changed while the picker was open
+  mutate(() => (setItemId(g, option.id) ? { notes: [] } : null))
+}
 function copyItem() {
   uniqueTarget.value = null
+  idTarget.value = null
   mutate(() => {
     for (const g of selectedItems.value) duplicateItem(state.value, g.index)
   })
 }
 function deleteItem() {
   uniqueTarget.value = null
+  idTarget.value = null
   mutate(
     () => {
       for (const g of [...selectedItems.value].sort((a, b) => b.index - a.index))
@@ -1156,7 +1197,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       </button>
     </div>
     <template v-if="state">
-      <main v-if="tab === 'edit'" class="editor-grid" :inert="busy || uniqueTarget !== null">
+      <main v-if="tab === 'edit'" class="editor-grid" :inert="busy || uniqueTarget !== null || idTarget !== null">
         <ItemList
           :groups="groups"
           :active="active?.index"
@@ -1195,6 +1236,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           @set-rarity="setGearRarity"
           @hover-targets="onApplyHover"
           @copy="copyItem"
+          @change-id="openIdPicker"
           @delete="deleteItem"
         />
         <div v-else class="card empty detail-placeholder">
@@ -1247,6 +1289,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       :options="uniqueOptions"
       @select="applyUnique"
       @close="uniqueTarget = null"
+    />
+    <ItemIdPicker
+      v-if="idTarget"
+      :options="idOptions"
+      @select="applyItemId"
+      @close="idTarget = null"
     />
   </div>
 </template>

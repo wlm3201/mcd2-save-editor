@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -95,6 +96,51 @@ def incompatible(query, item_tags):
 
 TOOLS = Path(__file__).resolve().parent
 GENERATED = ("catalog.json", "extras.json", "zh.json", "zh-unique.json", "world-quests.json", "pools.html", "icons")
+# GameFeature plugins ship their own UFS tables as DT_<Plugin><Table>.json, e.g. DT_R3ItemDefinitionArmor.
+PLUGIN_TABLE = re.compile(r"DT_R\d+(.+)\.json")
+
+
+def table_dirs(content):
+    """The base UFS directory plus every GameFeature plugin's DLC tables."""
+    base = content / "Spicewood/Core/DataTables/UFS"
+    dirs = [base]
+    plugins = content.parent / "Plugins/GameFeatures"
+    if plugins.is_dir():
+        dirs += sorted(path for path in plugins.glob("*/Content/Spicewood/Core/DataTables/UFS")
+                       if path.is_dir())
+    return [path for path in dirs if path.is_dir()]
+
+
+def read_table(dirs, name):
+    """Read one logical table, merging base rows with DLC plugin rows.
+
+    DLC plugins patch a table by shipping only the rows they change. Rows are
+    keyed by TypeTag; a repeated tag must be an EffectTemplateGroup whose
+    TagList members are combined, and anything else is a genuine conflict.
+    """
+    result = {}
+    for directory in dirs:
+        base = directory / f"DT_{name}.json"
+        paths = [base] if base.is_file() else []
+        paths += [path for path in sorted(directory.glob("DT_R*.json"))
+                  if (match := PLUGIN_TABLE.fullmatch(path.name)) and match.group(1) == name]
+        for path in paths:
+            for row in read_json(path):
+                tag = row["TypeTag"]["TagName"]
+                previous = result.get(tag)
+                if previous is None:
+                    result[tag] = row
+                elif "TagList" in previous and "TagList" in row:
+                    members = list(previous["TagList"].get("Tags", []))
+                    known = {member["TypeTag"]["TagName"] for member in members}
+                    members += [member for member in row["TagList"].get("Tags", [])
+                                if member["TypeTag"]["TagName"] not in known]
+                    merged = dict(previous)
+                    merged["TagList"] = {**previous["TagList"], "Tags": members}
+                    result[tag] = merged
+                else:
+                    raise ValueError(f"Conflicting TypeTag in {name}: {tag}")
+    return result
 
 
 def sibling(name):
@@ -157,13 +203,24 @@ def installed_version(game, explicit):
     return version
 
 
-def extract_resources(game, repak, raw, key, log):
-    pak = game / "Dungeons/Content/Paks/Dungeons-Windows.pak"
+def native_pak(game, repak, key, log):
+    """Locate the pak holding the game's content; builds rename it (e.g. Dungeons-WinGDK)."""
+    paks = game / "Dungeons/Content/Paks"
     command = [repak, *(["-a", key] if key else [])]
-    listing = run_checked([*command, "list", pak], "Read native pak directory", log, key, repak.parent)
-    members = listing.decode("utf-8-sig").splitlines()
+    for pak in sorted(paks.glob("*.pak")):
+        listing = run_checked([*command, "list", pak], "Read native pak directory", log, key, repak.parent)
+        members = listing.decode("utf-8-sig").splitlines()
+        if any(name.startswith("Dungeons/Content/Spicewood/Core/DataTables/UFS/") for name in members):
+            return pak, members
+    raise ValueError(f"No pak under {paks} contains the game's UFS data tables")
+
+
+def extract_resources(game, repak, raw, key, log):
+    pak, members = native_pak(game, repak, key, log)
+    command = [repak, *(["-a", key] if key else [])]
     prefixes = ("Dungeons/Content/Spicewood/Core/DataTables/UFS/",
-                "Dungeons/Content/Spicewood/Quests/QuestsData/")
+                "Dungeons/Content/Spicewood/Quests/QuestsData/",
+                "Dungeons/Plugins/GameFeatures/")
     locales = tuple(f"Dungeons/Content/Localization/All/{lang}/All.locres" for lang in ("en", "zh-Hans"))
     selected = [name for name in members if name.startswith(prefixes) or name in locales]
     if not all(name in selected for name in locales) or not any(name.startswith(prefixes[0]) for name in selected):
@@ -186,12 +243,12 @@ def generate_documents(content, output, log):
                     script, log)
     catalog = read_json(output / "catalog.json")
     world = read_json(output / "world-quests.json")
-    sources = sorted([*content.glob("Spicewood/Core/DataTables/UFS/*.json"),
+    sources = sorted([*(path for directory in table_dirs(content) for path in directory.glob("*.json")),
                       *content.glob("Spicewood/Quests/QuestsData/*_Quests.json"),
                       *(content / f"Localization/All/{lang}/All.locres" for lang in ("en", "zh-Hans"))])
     digest = sha256()
     for path in sources:
-        digest.update(path.relative_to(content).as_posix().encode() + b"\0" + bytes.fromhex(file_hash(path)))
+        digest.update(path.relative_to(content.parent).as_posix().encode() + b"\0" + bytes.fromhex(file_hash(path)))
     return catalog, world, digest.hexdigest(), len(sources)
 
 
@@ -200,7 +257,7 @@ def generate_icons(content, output, export, archive, retoc, key, version, jobs):
     catalog = read_json(output / "catalog.json")
     extractor.game_version(archive, catalog, version)
     extras = read_json(output / "extras.json")
-    manifest = extractor.icon_manifest(content / "Spicewood/Core/DataTables/UFS", catalog, version)
+    manifest = extractor.icon_manifest(table_dirs(content), catalog, version)
     manifest["uniqueEnchantments"] = {tag: row["iconSource"] for tag, row in
                                       extras.get("uniqueEnchantments", {}).items() if row.get("iconSource")}
     refs = sorted({row["iconRef"] for row in manifest["records"] if row["iconRef"]}
@@ -351,7 +408,7 @@ def refresh(args):
         raise ValueError("Use --game INSTALLATION, or supply --content CONTENT --version VERSION --archive FILE.utoc")
     if game:
         content, pak = extract_resources(game, tool_path(args.repak, "repak"), run / "raw", key, log)
-        archive = game / "Dungeons/Content/Paks/Dungeons-Windows.utoc"
+        archive = pak.with_suffix(".utoc")
     else:
         content, pak = args.content.resolve(), None
         if not args.archive:
@@ -373,7 +430,7 @@ def refresh(args):
         catalog, world, source_hash, source_count = generate_documents(content, output, log)
         catalog["meta"]["localVerification"] = {
             "version": version,
-            "source": ("Dungeons-Windows.pak" if game else "Provided extracted Content")
+            "source": (f"{pak.name}" if game else "Provided extracted Content")
                       + ": UFS, quests, en/zh-Hans All.locres",
             "inputTreeSha256": source_hash, "itemIds": len(catalog["items"]),
             "effects": sum(len(e["tiers"]) for e in catalog["effects"].values()),
